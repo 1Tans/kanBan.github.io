@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>จดการบ้าน</title>
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#4a90e2" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: "Prompt", sans-serif; background: #f7f7f7; color: #000; padding: 1rem; }
+    .container { max-width: 600px; margin: auto; }
+    h1 { text-align: center; margin: 1rem 0; }
+    .subject-row { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
+    .subject-btn { background: #4a90e2; color: #fff; border: none; padding: 1rem; border-radius: 8px; cursor: pointer; flex: 1; }
+    .subject-btn:hover { background: #357ABD; }
+    .delete-subject-btn { background: #ff5c5c; color: #fff; border: none; padding: 0.4rem 0.6rem; border-radius: 8px; cursor: pointer; }
+    .delete-subject-btn:hover { background: #ff2f2f; }
+    form { background: #fff; padding: 1rem; border-radius: 8px; box-shadow: 0 0 5px #ccc; margin-top: 1rem; }
+    form input { width: 100%; padding: 0.5rem; margin-bottom: 1rem; border: 1px solid #ccc; border-radius: 4px; }
+    form button { background: #00217c; color: #fff; border: none; padding: 0.7rem 1rem; border-radius: 4px; cursor: pointer; }
+    form button:hover { background: #0079eb; }
+    .homework-item { background: #fff; margin: 0.5rem 0; padding: 0.7rem; border-left: 4px solid #000; display: flex; justify-content: space-between; align-items: center; }
+    .delete-btn { background: #e74c3c; color: #fff; border: none; padding: 0.4rem 0.6rem; border-radius: 4px; cursor: pointer; font-size: 0.8rem; }
+    .delete-btn:hover { background: #c0392b; }
+    .back-btn { display: inline-block; margin-top: 1rem; color: #4a90e2; text-decoration: underline; cursor: pointer; }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>จดการบ้าน</h1>
+
+    <div id="subject-section">
+      <p>เลือกวิชา:</p>
+      <div id="subject-list">กำลังโหลด...</div>
+
+      <form id="add-subject-form">
+        <label>เพิ่มวิชาใหม่:</label>
+        <input type="text" id="new-subject" required placeholder="เช่น คณิต, วิทย์, อังกฤษ">
+        <button type="submit">เพิ่ม</button>
+      </form>
+    </div>
+
+    <div id="homework-section" style="display:none;">
+      <h2 id="subject-title"></h2>
+      <form id="hw-form">
+        <label>งาน:</label>
+        <input type="text" id="hw-name" required>
+        <label>วันสั่ง:</label>
+        <input type="date" id="hw-assign" required>
+        <label for="hw-date">กำหนดส่ง:</label>
+        <input type="text" id="hw-date" placeholder="" required>
+        <button type="submit">บันทึก</button>
+      </form>
+      <div id="hw-list"></div>
+      <div class="back-btn" id="backBtn">← กลับ</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+    import {
+      getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot,
+      enableIndexedDbPersistence, arrayUnion, arrayRemove
+    } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
+
+    // 🔥 Firebase ของตัน
+    const firebaseConfig = {
+      apiKey: "AIzaSyB-0FWP39H0wli0ud2HWPOoGfoOUAaxfPU",
+      authDomain: "home-work-9cf09.firebaseapp.com",
+      projectId: "home-work-9cf09",
+      storageBucket: "home-work-9cf09.firebasestorage.app",
+      messagingSenderId: "474608131177",
+      appId: "1:474608131177:web:7ae6caaefc83f0bd1496f8",
+      measurementId: "G-RSNPR8VB08"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    enableIndexedDbPersistence(db).catch(err => console.warn("Offline error:", err));
+
+    let currentSubject = "";
+    let unsubscribeHW = null;
+
+    // ---------- โหลดรายวิชา ----------
+    function loadSubjects() {
+      const subjectList = document.getElementById("subject-list");
+      onSnapshot(collection(db, "subjects"), (snapshot) => {
+        subjectList.innerHTML = "";
+        snapshot.forEach((docSnap) => {
+          const sub = docSnap.id;
+          const row = document.createElement("div");
+          row.className = "subject-row";
+
+          const btn = document.createElement("button");
+          btn.className = "subject-btn";
+          btn.textContent = sub;
+          btn.addEventListener("click", () => openSubject(sub));
+
+          const del = document.createElement("button");
+          del.className = "delete-subject-btn";
+          del.textContent = "ลบ";
+          del.addEventListener("click", () => deleteSubject(sub));
+
+          row.appendChild(btn);
+          row.appendChild(del);
+          subjectList.appendChild(row);
+        });
+      });
+    }
+
+    // ---------- เพิ่มวิชา ----------
+    document.getElementById("add-subject-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const sub = document.getElementById("new-subject").value.trim();
+      if (!sub) return;
+      await setDoc(doc(db, "subjects", sub), { homeworks: [] }, { merge: true });
+      document.getElementById("new-subject").value = "";
+    });
+
+    // ---------- เปิดดูการบ้าน ----------
+    function openSubject(sub) {
+      currentSubject = sub;
+      document.getElementById("subject-section").style.display = "none";
+      document.getElementById("homework-section").style.display = "block";
+      document.getElementById("subject-title").textContent = "วิชา: " + sub;
+      renderHomework();
+    }
+
+    document.getElementById("backBtn").addEventListener("click", () => {
+      if (unsubscribeHW) unsubscribeHW();
+      document.getElementById("subject-section").style.display = "block";
+      document.getElementById("homework-section").style.display = "none";
+    });
+
+    // ---------- แสดงการบ้านแบบเรียลไทม์ ----------
+    function renderHomework() {
+      const hwList = document.getElementById("hw-list");
+      unsubscribeHW = onSnapshot(doc(db, "subjects", currentSubject), (snap) => {
+        hwList.innerHTML = "";
+        if (!snap.exists()) return;
+        const data = snap.data();
+        data.homeworks?.forEach((hw) => {
+          const div = document.createElement("div");
+          div.className = "homework-item";
+          div.innerHTML = `
+            <div>
+              <strong>${hw.name}</strong><br>
+              <small>วันสั่ง: ${hw.assign}</small><br>
+              <small>กำหนดส่ง: ${hw.date}</small>
+            </div>
+            <button class="delete-btn">ลบ</button>
+          `;
+          div.querySelector(".delete-btn").addEventListener("click", () => deleteHomework(hw));
+          hwList.appendChild(div);
+        });
+      });
+    }
+
+    // ---------- เพิ่มการบ้าน (sync realtime) ----------
+    document.getElementById("hw-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("hw-name").value.trim();
+      const assign = document.getElementById("hw-assign").value;
+      const date = document.getElementById("hw-date").value;
+      if (!name) return;
+
+      const docRef = doc(db, "subjects", currentSubject);
+      await updateDoc(docRef, {
+        homeworks: arrayUnion({ name, assign, date })
+      }).catch(async () => {
+        // ถ้า doc ยังไม่มี ให้สร้างใหม่
+        await setDoc(docRef, { homeworks: [{ name, assign, date }] });
+      });
+
+      e.target.reset();
+    });
+
+    // ---------- ลบการบ้าน ----------
+    async function deleteHomework(hw) {
+      const docRef = doc(db, "subjects", currentSubject);
+      await updateDoc(docRef, { homeworks: arrayRemove(hw) });
+    }
+
+    // ---------- ลบวิชา ----------
+    async function deleteSubject(sub) {
+      if (!confirm(`แน่ใจว่าจะลบ "${sub}" และงานทั้งหมด?`)) return;
+      await deleteDoc(doc(db, "subjects", sub));
+    }
+
+    // ---------- เริ่ม ----------
+    loadSubjects();
+
+    // ---------- Service Worker ----------
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js')
+        .then(reg => console.log("✅ Service Worker:", reg.scope))
+        .catch(err => console.error("❌ SW failed:", err));
+    }
+  </script>
+</body>
+</html>
