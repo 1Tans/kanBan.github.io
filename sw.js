@@ -12,12 +12,15 @@ self.addEventListener('install', event => {
   );
 });
 
+// Activate service worker
 self.addEventListener('activate', event => {
   event.waitUntil(self.clients.claim());
 });
 
+// Fetch requests
 self.addEventListener('fetch', event => {
   event.respondWith(
-    caches.match(event.request).then(res => res || fetch(event.request))
+    caches.match(event.request).then(response => response || fetch(event.request))
   );
 });
+
